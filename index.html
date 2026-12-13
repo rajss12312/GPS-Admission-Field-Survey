@@ -1,41 +1,154 @@
-function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index')
-      .setTitle('Gravity Point School Admission Survey')
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
-      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
-}
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f7f6; padding: 15px; margin: 0; }
+    .box { max-width: 500px; margin: auto; background: #fff; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); overflow: hidden; }
+    .hdr { background: #1a3a8a; color: #fff; text-align: center; padding: 15px; font-size: 16px; font-weight: bold; }
+    .body { padding: 18px; }
+    label { font-weight: bold; display: block; margin-top: 10px; color: #2c3e50; font-size: 13px; }
+    label span { color: red; }
+    input, select { width: 100%; padding: 9px; margin-top: 4px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 14px; }
+    .card { background: #f8f9fa; border: 1px solid #dce1e7; border-radius: 6px; padding: 12px; margin-top: 14px; }
+    .chdr { display: flex; justify-content: space-between; align-items: center; font-weight: bold; color: #1a3a8a; font-size: 14px; border-bottom: 1px solid #e0e0e0; padding-bottom: 6px; margin-bottom: 6px; }
+    .rm { background: #ff4d4d; color: #fff; border: none; border-radius: 4px; padding: 3px 8px; font-size: 12px; cursor: pointer; }
+    .add { width: 100%; padding: 10px; background: #e8f0fe; color: #1a3a8a; border: 1px dashed #1a3a8a; border-radius: 5px; font-size: 14px; font-weight: bold; margin-top: 14px; cursor: pointer; }
+    .add:disabled { background: #eee; color: #999; border-color: #ccc; cursor: not-allowed; }
+    .sub { width: 100%; padding: 12px; background: #e6f4ea; color: #137333; border: 1px solid #137333; border-radius: 5px; font-size: 16px; font-weight: bold; margin-top: 14px; cursor: pointer; }
+    .sub:disabled { background: #ccc; color: #666; border-color: #ccc; }
+    #msg { text-align: center; margin-top: 12px; font-weight: bold; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="hdr">GRAVITY POINT SCHOOL ADMISSION FIELD SURVEY - ENTRY FORM</div>
+    <div class="body">
+      <form id="f" onsubmit="saveData(event)">
+        <label>Team Name <span>*</span></label>
+        <select id="teamName" required><option value=""></option></select>
 
-function submitMultipleEntries(commonData, entries) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var dbSheet = ss.getSheetByName('Database');
-  
-  if (!dbSheet) {
-    throw new Error("Database sheet nahi mili! Kripya sheet ka naam 'Database' check karein.");
-  }
+        <label>Visit Date <span>*</span></label>
+        <select id="visitDate" required></select>
 
-  var timestamp = new Date();
-  var rows = [];
+        <label>Panchayat Name <span>*</span></label>
+        <input type="text" id="panchayatName" required>
 
-  for (var i = 0; i < entries.length; i++) {
-    rows.push([
-      timestamp,
-      commonData.teamName,
-      commonData.visitDate,
-      commonData.panchayatName,
-      commonData.villageName,
-      entries[i].guardianName,
-      entries[i].mobile,
-      entries[i].interestedStatus,
-      entries[i].noOfAdmission
-    ]);
-  }
+        <label>Village / Tola Name <span>*</span></label>
+        <input type="text" id="villageName" required>
 
-  if (rows.length > 0) {
-    var lastRow = dbSheet.getLastRow();
-    var targetRange = dbSheet.getRange(lastRow + 1, 1, rows.length, 9);
-    targetRange.setValues(rows);
-    dbSheet.getRange(lastRow + 1, 3, rows.length, 1).setNumberFormat('@');
-  }
+        <div id="list"></div>
 
-  return "Success";
-}
+        <button type="button" class="add" id="addBtn" onclick="addCard()" disabled>+ Add More Parent</button>
+        <button type="submit" class="sub" id="subBtn">SUBMIT ALL DATA</button>
+      </form>
+      <div id="msg"></div>
+    </div>
+  </div>
+
+  <script>
+    var tSel = document.getElementById('teamName');
+    for (var c = 65; c <= 90; c++) {
+      var t = 'Team ' + String.fromCharCode(c);
+      tSel.innerHTML += '<option value="' + t + '">' + t + '</option>';
+    }
+
+    function fillDates() {
+      var dSel = document.getElementById('visitDate');
+      dSel.innerHTML = '';
+      var now = new Date();
+      for (var i = 0; i < 7; i++) {
+        var d = new Date(now);
+        d.setDate(now.getDate() - i);
+        var str = String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+        dSel.innerHTML += '<option value="' + str + '">' + str + '</option>';
+      }
+    }
+
+    function fixMob(el) {
+      var v = el.value.replace(/\D/g, '');
+      while (v.length > 0 && '6789'.indexOf(v[0]) === -1) v = v.slice(1);
+      el.value = v.slice(0, 10);
+      checkLock();
+    }
+
+    function checkLock() {
+      var cards = document.querySelectorAll('.card');
+      var ok = true;
+      for (var i = 0; i < cards.length; i++) {
+        var n = cards[i].querySelector('.gn').value.trim();
+        var m = cards[i].querySelector('.mb').value.trim();
+        var s = cards[i].querySelector('.st').value.trim();
+        var a = cards[i].querySelector('.ad').value.trim();
+        if (!n || m.length !== 10 || !s || a === '') ok = false;
+      }
+      document.getElementById('addBtn').disabled = !ok;
+    }
+
+    function renumber() {
+      var cards = document.querySelectorAll('.card');
+      for (var i = 0; i < cards.length; i++) {
+        cards[i].querySelector('.ttl').innerText = 'Parent Entry #' + (i + 1);
+        cards[i].querySelector('.rm').style.display = cards.length > 1 ? 'inline-block' : 'none';
+      }
+      checkLock();
+    }
+
+    function addCard() {
+      if (document.getElementById('addBtn').disabled && document.querySelectorAll('.card').length > 0) return;
+      var div = document.createElement('div');
+      div.className = 'card';
+      div.innerHTML = '<div class="chdr"><span class="ttl"></span><button type="button" class="rm" onclick="this.closest(\'.card\').remove();renumber()">Remove</button></div>' +
+        '<label>Guardian / Parent Name <span>*</span></label><input type="text" class="gn" oninput="checkLock()" required>' +
+        '<label>Mobile Number <span>*</span></label><input type="tel" class="mb" inputmode="numeric" maxlength="10" oninput="fixMob(this)" required>' +
+        '<label>Interested Status <span>*</span></label><select class="st" onchange="checkLock()" required><option value=""></option><option value="Yes">Yes</option><option value="No">No</option><option value="Follow Up">Follow Up</option></select>' +
+        '<label>No. of Admission <span>*</span></label><input type="number" class="ad" min="0" oninput="checkLock()" required>';
+      document.getElementById('list').appendChild(div);
+      renumber();
+    }
+
+    function saveData(e) {
+      e.preventDefault();
+      var cards = document.querySelectorAll('.card');
+      var arr = [];
+      for (var i = 0; i < cards.length; i++) {
+        var m = cards[i].querySelector('.mb').value;
+        if (m.length !== 10) { alert('Entry #' + (i + 1) + ' me 10 digit valid mobile number bharein'); return; }
+        arr.push({
+          guardianName: cards[i].querySelector('.gn').value,
+          mobile: m,
+          interestedStatus: cards[i].querySelector('.st').value,
+          noOfAdmission: cards[i].querySelector('.ad').value
+        });
+      }
+      var btn = document.getElementById('subBtn');
+      var msg = document.getElementById('msg');
+      btn.disabled = true; btn.innerText = 'SAVING...'; msg.innerText = '';
+      var common = {
+        teamName: document.getElementById('teamName').value,
+        visitDate: document.getElementById('visitDate').value,
+        panchayatName: document.getElementById('panchayatName').value,
+        villageName: document.getElementById('villageName').value
+      };
+      google.script.run
+        .withSuccessHandler(function() {
+          msg.style.color = 'green';
+          msg.innerText = arr.length + ' Entries save ho gayi!';
+          document.getElementById('f').reset();
+          document.getElementById('list').innerHTML = '';
+          fillDates(); addCard();
+          btn.disabled = false; btn.innerText = 'SUBMIT ALL DATA';
+        })
+        .withFailureHandler(function(err) {
+          msg.style.color = 'red';
+          msg.innerText = 'Error: ' + err.message;
+          btn.disabled = false; btn.innerText = 'SUBMIT ALL DATA';
+        })
+        .submitMultipleEntries(common, arr);
+    }
+
+    fillDates();
+    addCard();
+  </script>
+</body>
+</html>
